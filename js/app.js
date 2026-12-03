@@ -1,4 +1,4 @@
-import { signUp, logIn, logOut, friendlyAuthError, addExpense, startFirebase } from "./firebase.js";
+import { signUp, logIn, logOut, friendlyAuthError, addExpense, removeExpense, startFirebase } from "./firebase.js";
 import{initMonthlyChart} from "./monthly-chart.js";
 import { CATEGORIES, getState, setState, subscribe, money, todayString, monthKey, shortDate } from "./helpers.js";
 
@@ -177,9 +177,79 @@ function initQuickStats() {
   });
 }
 
+const RECENT_DAYS = 30;
+
+const escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+);
+
+function searchText(e) {
+  const [, m, d] = (e.date || "").split("-").map(Number);
+  return [e.merchant, e.note, e.category, e.date, e.date && shortDate(e.date), `${m}/${d}`]
+    .join(" ")
+    .toLowerCase();
+}
+
+function initRecentExpenses() {
+  const card = document.querySelector(".recent");
+  const body = card.querySelector(".recent-body");
+  const table = card.querySelector(".recent-table");
+  const empty = card.querySelector(".recent-empty");
+  const scope = card.querySelector(".recent-scope");
+
+  body.addEventListener("click", async (e) => {
+    const btn = e.target.closest(".row-delete");
+    if (!btn) return;
+    const row = btn.closest("tr");
+    if (!confirm(`Delete ${row.dataset.label}?`)) return;
+    btn.disabled = true;
+    try {
+      await removeExpense(btn.dataset.id);
+    } catch (err) {
+      btn.disabled = false;
+      alert("Couldn't delete that. Try again.");
+    }
+  });
+
+  subscribe(({ user, expenses, search, category }) => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - RECENT_DAYS);
+    const cutoffKey = cutoff.toISOString().slice(0, 10);
+
+    const list = expenses.filter((e) => {
+      if (category !== "all" && e.category !== category) return false;
+      if (search) return searchText(e).includes(search);
+      return e.date >= cutoffKey;
+    });
+
+    const count = list.length === 1 ? "1 expense" : `${list.length} expenses`;
+    scope.textContent = search ? `${count} matching "${search}"` : `${count} in the last ${RECENT_DAYS} days`;
+
+    body.innerHTML = list.map((e) => `
+      <tr data-label="${escapeHtml(`${e.merchant}, ${money(e.amount)}`)}">
+        <td class="muted">${shortDate(e.date)}</td>
+        <td class="strong">${escapeHtml(e.merchant)}</td>
+        <td>${escapeHtml(e.category)}</td>
+        <td class="muted note-cell">${escapeHtml(e.note)}</td>
+        <td class="num strong">${money(e.amount)}</td>
+        <td class="actions"><button class="row-delete" type="button" data-id="${e.id}" aria-label="Delete ${escapeHtml(e.merchant)}">Delete</button></td>
+      </tr>`).join("");
+
+    const none = list.length === 0;
+    table.hidden = none;
+    empty.hidden = !none;
+    empty.textContent = !user
+      ? "Log in to see your expenses."
+      : search
+        ? "Nothing matches that search."
+        : "No expenses in the last 30 days. Add one above.";
+  });
+}
+
 initHeader();
 initAuthModal();
 initExpenseForm();
 initQuickStats();
+initRecentExpenses();
 initMonthlyChart();
 startFirebase();
