@@ -1,4 +1,5 @@
 import { signUp, logIn, logOut, friendlyAuthError, addExpense, startFirebase } from "./firebase.js";
+import{initMonthlyChart} from "./monthly-chart.js";
 import { CATEGORIES, getState, setState, subscribe, money, todayString, monthKey, shortDate } from "./helpers.js";
 
 const ADDED_FLASH_MS = 1400;
@@ -180,4 +181,5 @@ initHeader();
 initAuthModal();
 initExpenseForm();
 initQuickStats();
+initMonthlyChart();
 startFirebase();
